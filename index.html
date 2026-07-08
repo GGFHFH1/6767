@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <!-- 行動端專用 Viewport 設定：防止縮放、配合螢幕、避免劉海遮擋 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Geometry Dash - 量子隨機 10 段跳競技版</title>
+    <!-- Tailwind CSS for modern responsive layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons for UI elements -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Outfit:wght=400;700;900&display=swap');
+        
+        html, body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #05020c;
+            overflow: hidden;
+            width: 100%;
+            height: 100%;
+            position: fixed;
+            touch-action: none; /* 禁用瀏覽器預設觸控手勢 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        .title-font {
+            font-family: 'Fredoka One', cursive;
+            text-shadow: 3px 3px 0px #000, -1px -1px 0px #000, 1px -1px 0px #000, -1px 1px 0px #000;
+        }
+
+        /* 讓霓虹字體更亮眼 */
+        .neon-text-cyan {
+            text-shadow: 0 0 10px rgba(6, 182, 212, 0.8), 0 0 20px rgba(6, 182, 212, 0.4);
+        }
+        .neon-text-purple {
+            text-shadow: 0 0 10px rgba(168, 85, 247, 0.8), 0 0 20px rgba(168, 85, 247, 0.4);
+        }
+
+        /* 隱藏滾動條 */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="text-white flex flex-col justify-between h-full w-full select-none">
+
+    <!-- 遊戲主畫面 Canvas -->
+    <canvas id="gameCanvas" class="absolute inset-0 w-full h-full z-0 block"></canvas>
+
+    <!-- 頂部 UI 欄 -->
+    <div class="relative z-10 w-full p-4 flex justify-between items-center pointer-events-none">
+        <!-- 左側：標題與單人/多人狀態 -->
+        <div class="pointer-events-auto bg-black/70 backdrop-blur-md px-4 py-2 rounded-xl flex items-center gap-3 border border-purple-500/20">
+            <div class="w-3 h-3 rounded-full bg-cyan-400 animate-pulse" id="connectionStatus"></div>
+            <div>
+                <h1 class="text-md font-black tracking-wider text-cyan-400">GD - QUANTUM</h1>
+                <p class="text-[10px] text-gray-400 font-bold" id="roomDisplay">量子單人模式 (離線)</p>
+            </div>
+        </div>
+
+        <!-- 中間：進度條與隨機關卡資訊 -->
+        <div class="absolute left-1/2 -translate-x-1/2 top-4 w-1/3 bg-black/75 backdrop-blur-md px-4 py-2 rounded-xl border border-cyan-500/20 flex flex-col items-center gap-1">
+            <div class="flex justify-between w-full text-[10px] md:text-xs font-bold tracking-widest px-1">
+                <span class="text-cyan-400 font-extrabold animate-pulse" id="currentLevelDisplay">量子 關卡 1</span>
+                <span class="text-gray-300" id="progressPercent">0%</span>
+            </div>
+            <div class="w-full bg-white/10 h-2 rounded-full overflow-hidden">
+                <div id="progressBar" class="bg-gradient-to-r from-cyan-400 via-purple-500 to-fuchsia-500 h-full w-0 transition-all duration-75"></div>
+            </div>
+        </div>
+
+        <!-- 右側：設定與編輯器按鈕 -->
+        <div class="pointer-events-auto flex gap-2">
+            <button onclick="toggleMultiplayerModal()" class="bg-gradient-to-r from-cyan-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 text-white p-3 rounded-xl shadow-lg flex items-center gap-2 font-bold text-sm transition-all active:scale-95 border border-cyan-400/30">
+                <i data-lucide="users" class="w-5 h-5"></i>
+                <span id="mpBtnText">量子連線</span>
+            </button>
+            <button onclick="toggleEditor()" class="bg-gray-800/80 hover:bg-gray-700 text-white p-3 rounded-xl shadow-lg border border-white/10 transition-all active:scale-95">
+                <i data-lucide="edit-3" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 即時通關/升級動態橫幅 -->
+    <div id="levelUpBanner" class="hidden fixed inset-0 z-40 flex flex-col items-center justify-center bg-cyan-500/10 backdrop-blur-sm pointer-events-none transition-all duration-500 opacity-0">
+        <h1 class="title-font text-6xl text-cyan-400 drop-shadow-[0_4px_15px_rgba(6,182,212,0.6)] mb-2 animate-bounce">QUANTUM CLEAR!</h1>
+        <p class="text-2xl font-bold tracking-widest text-purple-300" id="nextLevelText">解鎖次元：第 2 關</p>
+    </div>
+
+    <!-- 多人連線即時排行榜 -->
+    <div id="multiplayerLeaderboard" class="hidden absolute right-4 top-20 z-10 w-64 bg-black/85 backdrop-blur-md p-4 rounded-2xl border border-purple-500/20 shadow-2xl">
+        <h3 class="text-sm font-black text-cyan-400 tracking-wider mb-2 flex items-center gap-2">
+            <i data-lucide="trophy" class="w-4 h-4"></i> 量子星空排行
+        </h3>
+        <div id="leaderboardList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            <!-- 動態加入玩家進度 -->
+        </div>
+    </div>
+
+    <!-- 遊戲結束/開始 覆蓋控制層 (主畫面) -->
+    <div id="menuOverlay" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm pointer-events-auto transition-all">
+        <div class="text-center max-w-md w-full px-6">
+            <!-- 專屬的量子版本辨識大標題 -->
+            <h2 class="title-font text-5xl md:text-6xl text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-purple-400 to-fuchsia-400 tracking-wider mb-1 animate-pulse">GD QUANTUM</h2>
+            <p class="text-cyan-400 text-xs font-black tracking-[0.25em] mb-8 neon-text-cyan">✦ 無限隨機 & 10段空中踏步版 ✦</p>
+            
+            <div class="flex flex-col gap-3">
+                <!-- 開始挑戰按鈕 -->
+                <button onclick="startGame()" class="w-full bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-500 hover:from-cyan-400 hover:to-purple-400 text-white text-xl font-extrabold py-4 rounded-2xl shadow-xl shadow-cyan-950/40 transition-all transform active:scale-95 border border-cyan-400/20 tracking-wider flex items-center justify-center gap-2">
+                    <i data-lucide="zap" class="w-6 h-6 fill-white"></i> 進入時空挑戰
+                </button>
+                
+                <!-- 移至主畫面的多人連線按鈕 -->
+                <button onclick="toggleMultiplayerModal()" class="w-full bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-lg font-bold py-3.5 rounded-2xl shadow-xl shadow-purple-950/40 transition-all transform active:scale-95 border border-purple-400/20 tracking-wider flex items-center justify-center gap-2">
+                    <i data-lucide="users" class="w-5 h-5"></i>
+                    <span id="menuMpBtnText">量子聯機房</span>
+                </button>
+
+                <div class="flex justify-center gap-3 mt-2">
+                    <!-- 改進後的跳躍模式切換按鈕，支援極光炫影效果 -->
+                    <button id="jumpModeBtn" onclick="toggleJumpMode()" class="bg-gray-800/90 hover:bg-gray-700 px-4 py-2.5 rounded-xl text-xs font-bold border border-white/10 flex items-center justify-center gap-2 transition-all">
+                        跳躍模式：單段跳
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 多人連線對話框 -->
+    <div id="mpModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4">
+        <div class="bg-gray-950/95 border border-cyan-500/30 rounded-3xl w-full max-w-md p-6 shadow-2xl text-left relative">
+            <button onclick="toggleMultiplayerModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white">
+                <i data-lucide="x" class="w-6 h-6"></i>
+            </button>
+            <h2 class="text-2xl font-black text-cyan-400 mb-2 flex items-center gap-2">
+                <i data-lucide="wifi" class="w-6 h-6"></i> 量子次元連線
+            </h2>
+            <p class="text-xs text-gray-400 mb-6">輸入暱稱與房間號碼，即可與全宇宙的玩家在相同的量子地圖賽跑！</p>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-300 mb-1">您的暱稱</label>
+                    <input type="text" id="mpNickname" placeholder="輸入玩家名稱..." class="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-cyan-400">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-300 mb-1">房間號碼 (例如: 1234)</label>
+                    <input type="text" id="mpRoomId" placeholder="輸入房間號碼加入或創建..." class="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-cyan-400">
+                </div>
+                
+                <div class="pt-2 flex gap-3">
+                    <button onclick="connectMultiplayer()" class="flex-1 bg-gradient-to-r from-cyan-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 text-white font-bold py-3.5 rounded-xl transition-all active:scale-95 text-center text-sm">
+                        進入次元連線
+                    </button>
+                    <button id="leaveMpBtn" onclick="disconnectMultiplayer()" class="hidden bg-red-600/20 hover:bg-red-600 text-red-400 hover:text-white font-bold px-4 py-3.5 rounded-xl transition-all active:scale-95 text-sm border border-red-500/30">
+                        關閉連線
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 表情發送按鈕 (只在多人模式顯示在遊戲底端) -->
+    <div id="emojiBar" class="hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-10 bg-black/60 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/10 flex items-center gap-3">
+        <span class="text-xs text-gray-400 font-bold mr-1">發送表情:</span>
+        <button onclick="sendEmoji('👍')" class="text-2xl hover:scale-125 transition-transform active:scale-95">👍</button>
+        <button onclick="sendEmoji('😂')" class="text-2xl hover:scale-125 transition-transform active:scale-95">😂</button>
+        <button onclick="sendEmoji('😮')" class="text-2xl hover:scale-125 transition-transform active:scale-95">😮</button>
+        <button onclick="sendEmoji('🎉')" class="text-2xl hover:scale-125 transition-transform active:scale-95">🎉</button>
+    </div>
+
+    <!-- 關卡編輯器面板 (隱藏，按鈕切換) -->
+    <div id="editorPanel" class="hidden absolute left-4 top-20 z-10 w-72 bg-black/75 backdrop-blur-md p-4 rounded-2xl border border-white/10 shadow-2xl flex flex-col gap-3">
+        <div class="flex justify-between items-center border-b border-white/10 pb-2">
+            <h3 class="font-black text-sm text-cyan-400 flex items-center gap-2">
+                <i data-lucide="sliders" class="w-4 h-4"></i> 關卡編輯器
+            </h3>
+            <button onclick="toggleEditor()" class="text-gray-400 hover:text-white">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+        <p class="text-xs text-gray-400">點擊並拖曳地圖可編輯障礙物，左右滑動瀏覽關卡。</p>
+        <div class="flex flex-col gap-2 max-h-60 overflow-y-auto">
+            <div class="flex justify-between items-center bg-white/5 p-2 rounded-lg">
+                <span class="text-xs font-bold text-gray-300">增加障礙 (點擊畫布)</span>
+                <button onclick="setEditorBrush('spike')" id="brushSpikeBtn" class="bg-cyan-500 text-black px-2 py-1 rounded text-xs font-black">尖刺</button>
+            </div>
+            <div class="flex justify-between items-center bg-white/5 p-2 rounded-lg">
+                <span class="text-xs font-bold text-gray-300">增加方塊 (點擊畫布)</span>
+                <button onclick="setEditorBrush('block')" id="brushBlockBtn" class="bg-gray-700 text-white px-2 py-1 rounded text-xs font-black">方塊</button>
+            </div>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="clearMap()" class="flex-1 bg-red-600/30 hover:bg-red-600 text-red-200 py-2 rounded-lg text-xs font-bold transition-colors">清空地圖</button>
+            <button onclick="resetDefaultMap()" class="flex-1 bg-cyan-600/30 hover:bg-cyan-600 text-cyan-200 py-2 rounded-lg text-xs font-bold transition-colors">還原預設</button>
+        </div>
+    </div>
+
+    <!-- 音效引擎 -->
+    <script>
+        const AudioEngine = {
+            ctx: null,
+            init() {
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            },
+            playJump() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(450, this.ctx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.15);
+            },
+            playCrash() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(50, this.ctx.currentTime + 0.4);
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.4);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.4);
+            }
+        };
+    </script>
+
+    <!-- Firebase SDK 引入 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 全域環境設定
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'gd-multiplayer-game';
+        const defaultFirebaseConfig = {
+            apiKey: "",
+            authDomain: "test-app.firebaseapp.com",
+            projectId: "test-app",
+            storageBucket: "test-app.appspot.com",
+            messagingSenderId: "12345",
+            appId: "1:12345:web:12345"
+        };
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : defaultFirebaseConfig;
+
+        // 初始化 Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // 多人連線狀態管理
+        let user = null;
+        let nickname = "";
+        let roomId = "";
+        let otherPlayers = {}; // 保存房間內其他玩家的即時資訊
+        let unsubscribeRoom = null;
+        let updateIntervalId = null;
+
+        // Firebase 匿名認證
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Firebase 認證失敗:", err);
+            }
+        };
+        initAuth();
+
+        onAuthStateChanged(auth, (u) => {
+            user = u;
+            if (user) {
+                document.getElementById('connectionStatus').className = "w-3 h-3 rounded-full bg-cyan-400 animate-pulse";
+                document.getElementById('roomDisplay').innerText = "量子雲端伺服器已對接";
+            }
+        });
+
+        // 綁定連線邏輯至全域，方便與 UI 互動
+        window.connectMultiplayer = async function() {
+            if (!user) {
+                alert("伺服器連線中，請稍候再試！");
+                return;
+            }
+            const nickInput = document.getElementById('mpNickname').value.trim();
+            const roomInput = document.getElementById('mpRoomId').value.trim();
+
+            if (!nickInput || !roomInput) {
+                alert("請填寫您的暱稱與欲加入的房間號碼！");
+                return;
+            }
+
+            nickname = nickInput;
+            roomId = roomInput;
+
+            // 1. 在 Firestore 中登錄玩家狀態
+            const playerRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', `room_${roomId}_player_${user.uid}`);
+            await setDoc(playerRef, {
+                uid: user.uid,
+                nickname: nickname,
+                progress: 0,
+                x: player.x,
+                y: player.y,
+                isDead: false,
+                emoji: "",
+                emojiTime: 0,
+                updatedAt: Date.now()
+            });
+
+            // 2. 訂閱此房間中所有玩家的即時狀態變化
+            const roomQuery = collection(db, 'artifacts', appId, 'public', 'data', 'players');
+            
+            if (unsubscribeRoom) unsubscribeRoom();
+            
+            unsubscribeRoom = onSnapshot(roomQuery, (snapshot) => {
+                const updatedPlayers = {};
+                snapshot.forEach((docSnap) => {
+                    // 只處理與當前房間相關的玩家文檔
+                    if (docSnap.id.startsWith(`room_${roomId}_player_`)) {
+                        const playerData = docSnap.data();
+                        if (playerData.uid !== user.uid) {
+                            updatedPlayers[playerData.uid] = playerData;
+                        }
+                    }
+                });
+                otherPlayers = updatedPlayers;
+                updateLeaderboardUI();
+            }, (error) => {
+                console.error("即時同步錯誤: ", error);
+            });
+
+            // 3. 啟動定時推送更新的計時器
+            if (updateIntervalId) clearInterval(updateIntervalId);
+            updateIntervalId = setInterval(async () => {
+                if (!user || !roomId) return;
+                const playerRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', `room_${roomId}_player_${user.uid}`);
+                const progressPercent = Math.round((player.x / levelWidth) * 100);
+                await updateDoc(playerRef, {
+                    x: player.x,
+                    y: player.y,
+                    progress: Math.min(progressPercent, 100),
+                    isDead: !gameState.playing,
+                    updatedAt: Date.now()
+                }).catch(() => {});
+            }, 100); // 100ms 更新一次位置
+
+            // UI 狀態更新
+            document.getElementById('roomDisplay').innerText = `連線房間: ${roomId} | 玩家: ${nickname}`;
+            document.getElementById('connectionStatus').className = "w-3 h-3 rounded-full bg-emerald-400 animate-pulse";
+            document.getElementById('mpBtnText').innerText = "連線中";
+            document.getElementById('menuMpBtnText').innerText = `已加入量子房間: ${roomId}`;
+            
+            document.getElementById('leaveMpBtn').classList.remove('hidden');
+            document.getElementById('multiplayerLeaderboard').classList.remove('hidden');
+            document.getElementById('emojiBar').classList.remove('hidden');
+            
+            toggleMultiplayerModal();
+        };
+
+        window.disconnectMultiplayer = async function() {
+            if (updateIntervalId) clearInterval(updateIntervalId);
+            if (unsubscribeRoom) unsubscribeRoom();
+            
+            if (user && roomId) {
+                const playerRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', `room_${roomId}_player_${user.uid}`);
+                await deleteDoc(playerRef).catch(() => {});
+            }
+
+            roomId = "";
+            otherPlayers = {};
+            
+            document.getElementById('roomDisplay').innerText = "量子單人模式 (離線)";
+            document.getElementById('connectionStatus').className = "w-3 h-3 rounded-full bg-cyan-400 animate-pulse";
+            document.getElementById('mpBtnText').innerText = "量子連線";
+            document.getElementById('menuMpBtnText').innerText = "量子聯機房";
+            
+            document.getElementById('leaveMpBtn').classList.add('hidden');
+            document.getElementById('multiplayerLeaderboard').classList.add('hidden');
+            document.getElementById('emojiBar').classList.add('hidden');
+            
+            toggleMultiplayerModal();
+        };
+
+        // 發送表情同步
+        window.sendEmoji = async function(emoji) {
+            if (!user || !roomId) return;
+            
+            // 讓本地端自己方塊立刻顯示
+            localEmoji = emoji;
+            localEmojiTime = Date.now();
+
+            const playerRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', `room_${roomId}_player_${user.uid}`);
+            await updateDoc(playerRef, {
+                emoji: emoji,
+                emojiTime: Date.now()
+            }).catch(() => {});
+        };
+
+        // 渲染排行榜 UI
+        function updateLeaderboardUI() {
+            const listContainer = document.getElementById('leaderboardList');
+            if (!listContainer) return;
+
+            const list = [];
+            const localProgress = Math.min(Math.round((player.x / levelWidth) * 100), 100);
+            list.push({ nickname: nickname || "您", progress: localProgress, isSelf: true });
+
+            Object.values(otherPlayers).forEach(p => {
+                list.push({ nickname: p.nickname, progress: p.progress, isSelf: false });
+            });
+
+            list.sort((a, b) => b.progress - a.progress);
+
+            listContainer.innerHTML = list.map((p, index) => `
+                <div class="flex justify-between items-center bg-white/5 px-3 py-1.5 rounded-lg border border-cyan-500/10 ${p.isSelf ? 'border-cyan-400/30 bg-cyan-400/5' : ''}">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-black ${index === 0 ? 'text-cyan-400' : 'text-gray-400'}">#${index + 1}</span>
+                        <span class="text-xs font-bold truncate max-w-[100px]">${p.nickname}</span>
+                    </div>
+                    <span class="text-xs font-black text-cyan-400">${p.progress}%</span>
+                </div>
+            `).join('');
+        }
+
+        // 當離開頁面時，自動刪除連線玩家文檔避免殘留
+        window.addEventListener('beforeunload', () => {
+            if (user && roomId) {
+                const playerRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', `room_${roomId}_player_${user.uid}`);
+                deleteDoc(playerRef).catch(() => {});
+            }
+        });
+
+        // 共享變數給主要遊戲邏輯使用
+        window.getOtherPlayers = function() {
+            return otherPlayers;
+        };
+    </script>
+
+    <!-- 遊戲核心邏輯 -->
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 遊戲狀態與物理常數
+        const GRAVITY = 0.8;
+        const JUMP_FORCE = -12;
+        const SPEED = 6;
+        
+        let jumpMode = 'single'; // 'single', 'double', 'super'
+        
+        // 漸進式關卡與隨機生成系統狀態
+        let currentLevelNum = 1;
+        const levelWidth = 2400; // 關卡總長度
+        
+        let player = {
+            x: 100,
+            y: 300,
+            width: 40,
+            height: 40,
+            vy: 0,
+            isGrounded: false,
+            rotation: 0,
+            jumpCount: 0
+        };
+
+        let localEmoji = "";
+        let localEmojiTime = 0;
+
+        let gameState = {
+            playing: false,
+            cameraX: 0
+        };
+
+        // 特效與障礙物陣列
+        let particles = [];
+        let trails = [];
+        let mapObjects = []; // 隨機生成障礙物
+
+        // 編輯器相關
+        let isEditorOpen = false;
+        let editorBrush = 'spike';
+        let editorCameraX = 0;
+        let isEditorDragging = false;
+        let editorDragStartX = 0;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        // 隨機關卡生成函式 (包含難度漸變)
+        function generateRandomLevel(levelNum) {
+            mapObjects = [];
+            const groundY = 400;
+            let currentX = 400;
+
+            const minSpacing = Math.max(180, 420 - (levelNum * 12));
+            const maxSpacing = Math.max(260, 580 - (levelNum * 15));
+
+            while (currentX < levelWidth - 300) {
+                const spacing = Math.floor(Math.random() * (maxSpacing - minSpacing)) + minSpacing;
+                currentX += spacing;
+
+                const rand = Math.random();
+
+                // 根據關卡數決定障碍組合難度
+                if (levelNum === 1) {
+                    if (rand < 0.6) {
+                        mapObjects.push({ type: 'spike', x: currentX, y: groundY - 40, width: 30, height: 40 });
+                    } else {
+                        mapObjects.push({ type: 'block', x: currentX, y: groundY - 40, width: 50, height: 40 });
+                    }
+                } else if (levelNum === 2) {
+                    if (rand < 0.4) {
+                        mapObjects.push({ type: 'spike', x: currentX, y: groundY - 40, width: 30, height: 40 });
+                    } else if (rand < 0.7) {
+                        mapObjects.push({ type: 'block', x: currentX, y: groundY - 60, width: 60, height: 60 });
+                    } else {
+                        mapObjects.push({ type: 'block', x: currentX, y: groundY - 40, width: 50, height: 40 });
+                        mapObjects.push({ type: 'spike', x: currentX + 60, y: groundY - 40, width: 30, height: 40 });
+                        currentX += 80;
+                    }
+                } else {
+                    if (rand < 0.25) {
+                        mapObjects.push({ type: 'spike', x: currentX, y: groundY - 40, width: 30, height: 40 });
+                        mapObjects.push({ type: 'spike', x: currentX + 30, y: groundY - 40, width: 30, height: 40 });
+                        currentX += 50;
+                    } else if (rand < 0.5) {
+                        mapObjects.push({ type: 'block', x: currentX, y: groundY - 80, width: 70, height: 80 });
+                    } else if (rand < 0.75) {
+                        mapObjects.push({ type: 'block', x: currentX, y: groundY - 40, width: 50, height: 40 });
+                        mapObjects.push({ type: 'block', x: currentX + 50, y: groundY - 80, width: 50, height: 40 });
+                        if (Math.random() < 0.6) {
+                            mapObjects.push({ type: 'spike', x: currentX + 110, y: groundY - 40, width: 30, height: 40 });
+                        }
+                        currentX += 120;
+                    } else {
+                        mapObjects.push({ type: 'block', x: currentX, y: groundY - 60, width: 60, height: 60 });
+                        mapObjects.push({ type: 'spike', x: currentX + 15, y: groundY - 100, width: 30, height: 40 });
+                    }
+                }
+            }
+
+            document.getElementById('currentLevelDisplay').innerText = `量子 關卡 ${levelNum}`;
+        }
+
+        // 成功破關前進下一關
+        function advanceToNextLevel() {
+            currentLevelNum++;
+            generateRandomLevel(currentLevelNum);
+            
+            player.x = 100;
+            player.y = 300;
+            player.vy = 0;
+            player.isGrounded = false;
+            player.rotation = 0;
+            player.jumpCount = 0;
+            particles = [];
+            trails = [];
+
+            showLevelUpBanner();
+
+            // 播放過關勝利音效
+            if (AudioEngine.ctx) {
+                const osc = AudioEngine.ctx.createOscillator();
+                const gain = AudioEngine.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(AudioEngine.ctx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(350, AudioEngine.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(900, AudioEngine.ctx.currentTime + 0.35);
+                gain.gain.setValueAtTime(0.12, AudioEngine.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, AudioEngine.ctx.currentTime + 0.35);
+                osc.start();
+                osc.stop(AudioEngine.ctx.currentTime + 0.35);
+            }
+        }
+
+        // 破關 Banner 特效
+        function showLevelUpBanner() {
+            const banner = document.getElementById('levelUpBanner');
+            const bannerText = document.getElementById('nextLevelText');
+            bannerText.innerText = `解鎖次元：第 ${currentLevelNum} 關`;
+            banner.classList.remove('hidden');
+            setTimeout(() => {
+                banner.style.opacity = '1';
+            }, 10);
+
+            setTimeout(() => {
+                banner.style.opacity = '0';
+                setTimeout(() => {
+                    banner.classList.add('hidden');
+                }, 500);
+            }, 1600);
+        }
+
+        // 跳躍模式切換 (量子炫彩版特色按鈕樣式)
+        function toggleJumpMode() {
+            const btn = document.getElementById('jumpModeBtn');
+            if (jumpMode === 'single') {
+                jumpMode = 'double';
+                btn.innerText = "跳躍模式：二段跳";
+                btn.className = "bg-purple-600/95 hover:bg-purple-500 px-4 py-2.5 rounded-xl text-xs font-bold border border-purple-400/30 flex items-center justify-center gap-2 transition-all";
+            } else if (jumpMode === 'double') {
+                jumpMode = 'super';
+                btn.innerText = "✨ 量子 10 段踏步跳！ ✨";
+                btn.className = "bg-gradient-to-r from-cyan-500 via-purple-500 to-fuchsia-500 text-white px-4 py-2.5 rounded-xl text-xs font-black border border-cyan-300 flex items-center justify-center gap-2 animate-pulse scale-105 shadow-lg shadow-cyan-500/30 transition-all";
+            } else {
+                jumpMode = 'single';
+                btn.innerText = "跳躍模式：單段跳";
+                btn.className = "bg-gray-800/90 hover:bg-gray-700 px-4 py-2.5 rounded-xl text-xs font-bold border border-white/10 flex items-center justify-center gap-2 transition-all";
+            }
+        }
+
+        // 產生量子雙色踩空踏步粒子
+        function createSuperJumpEffect(x, y) {
+            for (let i = 0; i < 12; i++) {
+                const colorHue = Math.random() < 0.5 ? 180 : 280; // 亮青藍色 vs 魅惑紫色
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 7,
+                    vy: (Math.random() * 5) + 2,
+                    radius: Math.random() * 5 + 1.5,
+                    color: `hsla(${colorHue}, 100%, 65%, 1)`,
+                    alpha: 1,
+                    decay: Math.random() * 0.05 + 0.02
+                });
+            }
+        }
+
+        function toggleMultiplayerModal() {
+            const modal = document.getElementById('mpModal');
+            modal.classList.toggle('hidden');
+        }
+
+        function toggleEditor() {
+            isEditorOpen = !isEditorOpen;
+            const panel = document.getElementById('editorPanel');
+            if (isEditorOpen) {
+                panel.classList.remove('hidden');
+                gameState.playing = false;
+                document.getElementById('menuOverlay').classList.remove('hidden');
+                editorCameraX = player.x - 100;
+            } else {
+                panel.classList.add('hidden');
+            }
+        }
+
+        function setEditorBrush(type) {
+            editorBrush = type;
+            document.getElementById('brushSpikeBtn').className = type === 'spike' ? 'bg-cyan-500 text-black px-2 py-1 rounded text-xs font-black' : 'bg-gray-700 text-white px-2 py-1 rounded text-xs font-black';
+            document.getElementById('brushBlockBtn').className = type === 'block' ? 'bg-cyan-500 text-black px-2 py-1 rounded text-xs font-black' : 'bg-gray-700 text-white px-2 py-1 rounded text-xs font-black';
+        }
+
+        function clearMap() {
+            mapObjects = [];
+        }
+
+        function resetDefaultMap() {
+            generateRandomLevel(currentLevelNum);
+        }
+
+        function getCanvasCoordinates(e) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
+            };
+        }
+
+        function handleJump() {
+            if (!gameState.playing || isEditorOpen) return;
+
+            if (jumpMode === 'single') {
+                if (player.isGrounded) {
+                    player.vy = JUMP_FORCE;
+                    player.isGrounded = false;
+                    AudioEngine.playJump();
+                }
+            } else if (jumpMode === 'double') {
+                if (player.isGrounded) {
+                    player.vy = JUMP_FORCE;
+                    player.isGrounded = false;
+                    player.jumpCount = 1;
+                    AudioEngine.playJump();
+                } else if (player.jumpCount < 2) {
+                    player.vy = JUMP_FORCE * 0.9;
+                    player.jumpCount = 2;
+                    AudioEngine.playJump();
+                }
+            } else if (jumpMode === 'super') {
+                if (player.isGrounded) {
+                    player.vy = JUMP_FORCE;
+                    player.isGrounded = false;
+                    player.jumpCount = 1;
+                    AudioEngine.playJump();
+                } else if (player.jumpCount < 10) {
+                    player.vy = JUMP_FORCE * 0.85;
+                    player.jumpCount++;
+                    player.rotation += Math.PI / 2;
+                    AudioEngine.playJump();
+                    createSuperJumpEffect(player.x + player.width / 2, player.y + player.height / 2);
+                }
+            }
+        }
+
+        // 監聽輸入
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                e.preventDefault();
+                handleJump();
+            }
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (isEditorOpen) {
+                const touch = e.touches[0];
+                const coords = getCanvasCoordinates(touch);
+                const worldX = coords.x + editorCameraX;
+                const groundY = 400;
+                if (editorBrush === 'spike') {
+                    mapObjects.push({ type: 'spike', x: worldX - 15, y: groundY - 40, width: 30, height: 40 });
+                } else {
+                    mapObjects.push({ type: 'block', x: worldX - 25, y: groundY - 80, width: 50, height: 80 });
+                }
+            } else {
+                handleJump();
+            }
+        });
+
+        function startGame() {
+            if (mapObjects.length === 0) {
+                generateRandomLevel(currentLevelNum);
+            }
+            player.x = 100;
+            player.y = 300;
+            player.vy = 0;
+            player.isGrounded = false;
+            player.rotation = 0;
+            player.jumpCount = 0;
+            
+            particles = [];
+            trails = [];
+
+            gameState.playing = true;
+            document.getElementById('menuOverlay').classList.add('hidden');
+        }
+
+        function resetGame() {
+            AudioEngine.playCrash();
+            gameState.playing = false;
+            document.getElementById('menuOverlay').classList.remove('hidden');
+        }
+
+        // 遊戲主迴圈
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update() {
+            if (gameState.playing && !isEditorOpen) {
+                player.x += SPEED;
+                player.vy += GRAVITY;
+                player.y += player.vy;
+
+                // 地面碰撞
+                const groundY = 400;
+                if (player.y + player.height >= groundY) {
+                    player.y = groundY - player.height;
+                    player.vy = 0;
+                    player.isGrounded = true;
+                    player.jumpCount = 0;
+                }
+
+                // 方塊旋轉
+                if (!player.isGrounded) {
+                    player.rotation += 0.08;
+                } else {
+                    const targetRot = Math.round(player.rotation / (Math.PI / 2)) * (Math.PI / 2);
+                    player.rotation += (targetRot - player.rotation) * 0.2;
+                }
+
+                // 量子模式幻影殘影 (使用漂亮的流光藍紫色)
+                if (jumpMode === 'super') {
+                    trails.push({ x: player.x, y: player.y, rotation: player.rotation });
+                    if (trails.length > 8) {
+                        trails.shift();
+                    }
+                } else {
+                    trails = [];
+                }
+
+                // 障礙物與平台碰撞
+                mapObjects.forEach(obj => {
+                    if (obj.type === 'spike') {
+                        if (player.x + player.width - 5 > obj.x &&
+                            player.x + 5 < obj.x + obj.width &&
+                            player.y + player.height - 5 > obj.y) {
+                            resetGame();
+                        }
+                    } else if (obj.type === 'block') {
+                        if (player.x + player.width > obj.x && player.x < obj.x + obj.width) {
+                            if (player.y + player.height >= obj.y && player.y + player.height - player.vy <= obj.y + 15) {
+                                player.y = obj.y - player.height;
+                                player.vy = 0;
+                                player.isGrounded = true;
+                                player.jumpCount = 0;
+                            } 
+                            else if (player.y + player.height > obj.y + 10 && player.y < obj.y + obj.height) {
+                                resetGame();
+                            }
+                        }
+                    }
+                });
+
+                if (player.x >= levelWidth) {
+                    advanceToNextLevel();
+                }
+
+                // 更新頂部進度條
+                const progress = Math.min((player.x / levelWidth) * 100, 100);
+                document.getElementById('progressBar').style.width = `${progress}%`;
+                document.getElementById('progressPercent').innerText = `${Math.round(progress)}%`;
+
+                gameState.cameraX = player.x - 150;
+            } else if (isEditorOpen) {
+                gameState.cameraX = editorCameraX;
+            }
+
+            // 更新粒子動畫
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= p.decay;
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 繪製量子科幻極光背景
+            const bgGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bgGradient.addColorStop(0, '#0a051b'); // 極深紫
+            bgGradient.addColorStop(1, '#180d36'); // 暗夜極光紫
+            ctx.fillStyle = bgGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 繪製背景量子網格 (紫色調)
+            ctx.strokeStyle = 'rgba(139, 92, 246, 0.05)';
+            ctx.lineWidth = 1;
+            const gridSize = 80;
+            const offsetX = -(gameState.cameraX % gridSize);
+            for (let x = offsetX; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+
+            // 繪製極光地面線 (青藍到炫光紫漸變)
+            const groundY = 400;
+            const groundGrad = ctx.createLinearGradient(0, groundY, canvas.width, groundY);
+            groundGrad.addColorStop(0, '#06b6d4');
+            groundGrad.addColorStop(1, '#8b5cf6');
+            ctx.strokeStyle = groundGrad;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(canvas.width, groundY);
+            ctx.stroke();
+
+            // 繪製量子發光地面
+            ctx.fillStyle = 'rgba(139, 92, 246, 0.08)';
+            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+
+            ctx.save();
+            ctx.translate(-gameState.cameraX, 0);
+
+            // 根據關卡數決定目前障礙物的顏色 (動態量子色彩系統)
+            let obstacleFill = '#ef4444';
+            let obstacleStroke = '#f87171';
+            let glowColor = '#f43f5e';
+
+            if (currentLevelNum === 1) {
+                obstacleFill = '#06b6d4'; // 青藍色障礙
+                obstacleStroke = '#67e8f9';
+                glowColor = '#06b6d4';
+            } else if (currentLevelNum === 2) {
+                obstacleFill = '#8b5cf6'; // 魔幻紫色障礙
+                obstacleStroke = '#c084fc';
+                glowColor = '#8b5cf6';
+            } else {
+                obstacleFill = '#ef4444'; // 熔岩紅色障礙
+                obstacleStroke = '#f87171';
+                glowColor = '#ef4444';
+            }
+
+            // 1. 繪製關卡障礙物
+            mapObjects.forEach(obj => {
+                ctx.save();
+                ctx.shadowColor = glowColor;
+                ctx.shadowBlur = 8;
+                if (obj.type === 'spike') {
+                    ctx.fillStyle = obstacleFill;
+                    ctx.strokeStyle = obstacleStroke;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(obj.x, obj.y + obj.height);
+                    ctx.lineTo(obj.x + obj.width / 2, obj.y);
+                    ctx.lineTo(obj.x + obj.width, obj.y + obj.height);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                } else if (obj.type === 'block') {
+                    ctx.fillStyle = '#1e1b4b'; // 深靛色底座
+                    ctx.strokeStyle = obstacleStroke;
+                    ctx.lineWidth = 2;
+                    ctx.fillRect(obj.x, obj.y, obj.width, obj.height);
+                    ctx.strokeRect(obj.x, obj.y, obj.width, obj.height);
+                }
+                ctx.restore();
+            });
+
+            // 2. 繪製連線的對手幽靈方塊 (從 Firebase 即時狀態取得)
+            if (window.getOtherPlayers) {
+                const others = window.getOtherPlayers();
+                Object.values(others).forEach(p => {
+                    ctx.save();
+                    ctx.globalAlpha = 0.55;
+                    ctx.fillStyle = '#ec4899'; // 對手採用炫光桃粉色
+                    ctx.strokeStyle = '#f472b6';
+                    ctx.lineWidth = 3;
+
+                    ctx.fillRect(p.x, p.y, player.width, player.height);
+                    ctx.strokeRect(p.x, p.y, player.width, player.height);
+
+                    ctx.globalAlpha = 0.9;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 12px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(p.nickname, p.x + player.width / 2, p.y - 12);
+
+                    if (p.emoji && Date.now() - p.emojiTime < 2500) {
+                        const age = Date.now() - p.emojiTime;
+                        const floatY = p.y - 35 - (age * 0.02);
+                        ctx.font = '24px Arial';
+                        ctx.fillText(p.emoji, p.x + player.width / 2, floatY);
+                    }
+
+                    ctx.restore();
+                });
+            }
+
+            // 3. 繪製本機量子流光殘影
+            if (jumpMode === 'super' && trails.length > 0) {
+                trails.forEach((t, index) => {
+                    ctx.save();
+                    ctx.globalAlpha = 0.15 * (index / trails.length);
+                    ctx.translate(t.x + player.width / 2, t.y + player.height / 2);
+                    ctx.rotate(t.rotation);
+                    
+                    // 青藍至桃紫的漸變殘影
+                    ctx.fillStyle = index % 2 === 0 ? '#06b6d4' : '#d946ef';
+                    ctx.fillRect(-player.width / 2, -player.height / 2, player.width, player.height);
+                    ctx.restore();
+                });
+            }
+
+            // 4. 繪製本機玩家量子方塊
+            ctx.save();
+            ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
+            ctx.rotate(player.rotation);
+
+            // 主方塊漸層外觀與量子邊框
+            const playerGradient = ctx.createLinearGradient(-player.width / 2, -player.height / 2, player.width / 2, player.height / 2);
+            playerGradient.addColorStop(0, '#06b6d4'); // 青藍
+            playerGradient.addColorStop(1, '#8b5cf6'); // 魅惑紫
+            ctx.fillStyle = playerGradient;
+            ctx.strokeStyle = '#e9d5ff';
+            ctx.lineWidth = 4;
+
+            if (jumpMode === 'super') {
+                ctx.shadowColor = '#d946ef'; // 量子超級發光
+                ctx.shadowBlur = 25;
+            } else {
+                ctx.shadowColor = '#06b6d4';
+                ctx.shadowBlur = 12;
+            }
+
+            ctx.fillRect(-player.width / 2, -player.height / 2, player.width, player.height);
+            ctx.strokeRect(-player.width / 2, -player.height / 2, player.width, player.height);
+
+            // 繪製萌萌未來感大眼睛
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowBlur = 0;
+            ctx.fillRect(5, -12, 10, 10);
+            ctx.fillRect(-12, -12, 10, 10);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(10, -9, 4, 4);
+            ctx.fillRect(-7, -9, 4, 4);
+
+            ctx.restore();
+
+            // 5. 繪製量子噴射粒子
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 6. 繪製自己發送的即時表情
+            if (localEmoji && Date.now() - localEmojiTime < 2500) {
+                const age = Date.now() - localEmojiTime;
+                const floatY = player.y - 35 - (age * 0.02);
+                ctx.save();
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(localEmoji, player.x + player.width / 2, floatY);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        // 初始化
+        window.onload = function() {
+            AudioEngine.init();
+            generateRandomLevel(currentLevelNum); // 初始化第一關
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            lucide.createIcons();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
